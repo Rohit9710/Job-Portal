@@ -1,81 +1,87 @@
-import React from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useState } from 'react';
+import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { Menu, X, LogOut } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
+import Logo from './Logo';
+
+const linkClass = ({ isActive }) =>
+  `rounded-md px-3 py-2 text-sm font-semibold transition-colors ${
+    isActive ? 'bg-brand-50 text-brand-600' : 'text-ink-600 hover:text-ink'
+  }`;
 
 const Navbar = () => {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [open, setOpen] = useState(false);
+
+  const links = [{ to: '/jobs', label: 'Browse jobs' }];
+  if (user?.role === 'jobseeker') links.push({ to: '/my-applications', label: 'My applications' });
+  if (user?.role === 'recruiter') {
+    links.push({ to: '/recruiter/dashboard', label: 'Dashboard' }, { to: '/recruiter/post-job', label: 'Post a job' });
+  }
+  if (user) links.push({ to: '/profile', label: 'Profile' });
 
   const handleLogout = () => {
     logout();
-    navigate('/login');
+    setOpen(false);
+    navigate('/');
   };
 
   return (
-    <nav className="bg-white border-b border-gray-200 sticky top-0 z-10">
-      <div className="max-w-6xl mx-auto px-4 flex items-center justify-between h-16">
-        <Link to="/" className="text-xl font-bold text-primary-600">
-          JobNest
-        </Link>
+    <header className="sticky top-0 z-40 border-b border-ink-100 bg-white/90 backdrop-blur">
+      <div className="page flex h-16 items-center justify-between">
+        <Logo />
 
-        <div className="flex items-center gap-6 text-sm font-medium">
-          <Link to="/" className="text-gray-600 hover:text-primary-600">
-            Browse Jobs
-          </Link>
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Main">
+          {links.map((l) => (
+            <NavLink key={l.to} to={l.to} className={linkClass}>{l.label}</NavLink>
+          ))}
+        </nav>
 
-          {!user && (
+        <div className="hidden items-center gap-3 md:flex">
+          {user ? (
             <>
-              <Link to="/login" className="text-gray-600 hover:text-primary-600">
-                Login
-              </Link>
-              <Link
-                to="/register"
-                className="bg-primary-600 text-white px-4 py-2 rounded-lg hover:bg-primary-700"
-              >
-                Get Started
-              </Link>
-            </>
-          )}
-
-          {user && user.role === 'jobseeker' && (
-            <>
-              <Link to="/my-applications" className="text-gray-600 hover:text-primary-600">
-                My Applications
-              </Link>
-              <Link to="/profile" className="text-gray-600 hover:text-primary-600">
-                Profile
-              </Link>
-            </>
-          )}
-
-          {user && user.role === 'recruiter' && (
-            <>
-              <Link to="/recruiter/dashboard" className="text-gray-600 hover:text-primary-600">
-                Dashboard
-              </Link>
-              <Link to="/recruiter/post-job" className="text-gray-600 hover:text-primary-600">
-                Post a Job
-              </Link>
-              <Link to="/profile" className="text-gray-600 hover:text-primary-600">
-                Profile
-              </Link>
-            </>
-          )}
-
-          {user && (
-            <div className="flex items-center gap-3 border-l border-gray-200 pl-6">
-              <span className="text-gray-500">Hi, {user.name.split(' ')[0]}</span>
-              <button
-                onClick={handleLogout}
-                className="text-red-500 hover:text-red-700"
-              >
-                Logout
+              <span className="flex items-center gap-2 text-sm font-medium text-ink-600">
+                <span className="flex h-8 w-8 items-center justify-center rounded-full bg-ink text-xs font-bold text-white">
+                  {user.name?.[0]?.toUpperCase()}
+                </span>
+                {user.name?.split(' ')[0]}
+              </span>
+              <button onClick={handleLogout} className="btn-outline px-3 py-2">
+                <LogOut className="h-4 w-4" /> Log out
               </button>
-            </div>
+            </>
+          ) : (
+            <>
+              <Link to="/login" className="btn px-3 text-ink-700 hover:text-ink">Log in</Link>
+              <Link to="/register" className="btn-primary">Create account</Link>
+            </>
           )}
         </div>
+
+        <button className="rounded-md p-2 text-ink md:hidden" onClick={() => setOpen(!open)} aria-label="Toggle menu" aria-expanded={open}>
+          {open ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
+        </button>
       </div>
-    </nav>
+
+      {open && (
+        <div className="animate-fade-in border-t border-ink-100 bg-white md:hidden">
+          <div className="page flex flex-col gap-1 py-3">
+            {links.map((l) => (
+              <NavLink key={l.to} to={l.to} className={linkClass} onClick={() => setOpen(false)}>{l.label}</NavLink>
+            ))}
+            {user ? (
+              <button onClick={handleLogout} className="btn-outline mt-2"><LogOut className="h-4 w-4" /> Log out</button>
+            ) : (
+              <div className="mt-2 flex gap-2">
+                <Link to="/login" onClick={() => setOpen(false)} className="btn-outline flex-1">Log in</Link>
+                <Link to="/register" onClick={() => setOpen(false)} className="btn-primary flex-1">Create account</Link>
+              </div>
+            )}
+          </div>
+        </div>
+      )}
+    </header>
   );
 };
 

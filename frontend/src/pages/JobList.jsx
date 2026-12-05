@@ -1,107 +1,127 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { useSearchParams } from 'react-router-dom';
+import { Search, MapPin, ChevronLeft, ChevronRight, SearchX } from 'lucide-react';
 import api from '../api/axios';
 import JobCard from '../components/JobCard';
+import EmptyState from '../components/EmptyState';
+import { JobCardSkeleton } from '../components/Skeleton';
+
+const types = ['Full-time', 'Part-time', 'Internship', 'Contract', 'Remote'];
 
 const JobList = () => {
-  const [jobs, setJobs] = useState([]);
-  const [loading, setLoading] = useState(true);
-  const [filters, setFilters] = useState({ keyword: '', location: '', jobType: '' });
+  const [searchParams] = useSearchParams();
+  const [filters, setFilters] = useState({
+    keyword: searchParams.get('keyword') || '',
+    location: searchParams.get('location') || '',
+    jobType: searchParams.get('jobType') || '',
+  });
   const [page, setPage] = useState(1);
   const [pages, setPages] = useState(1);
+  const [total, setTotal] = useState(0);
+  const [jobs, setJobs] = useState([]);
+  const [loading, setLoading] = useState(true);
 
-  const fetchJobs = async () => {
-    setLoading(true);
-    try {
-      const params = { ...filters, page };
-      Object.keys(params).forEach((key) => !params[key] && delete params[key]);
-      const { data } = await api.get('/jobs', { params });
-      setJobs(data.jobs);
-      setPages(data.pages);
-    } catch (err) {
-      console.error(err);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  useEffect(() => {
-    fetchJobs();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [page]);
-
-  const handleSearch = (e) => {
-    e.preventDefault();
+  const update = (patch) => {
+    setFilters((f) => ({ ...f, ...patch }));
     setPage(1);
-    fetchJobs();
   };
+
+  // Search as you type (debounced) so the list always matches the filters
+  useEffect(() => {
+    setLoading(true);
+    const timer = setTimeout(async () => {
+      try {
+        const params = { ...filters, page, limit: 8 };
+        Object.keys(params).forEach((k) => !params[k] && delete params[k]);
+        const { data } = await api.get('/jobs', { params });
+        setJobs(data.jobs);
+        setPages(data.pages);
+        setTotal(data.total);
+      } catch (err) {
+        setJobs([]);
+      } finally {
+        setLoading(false);
+      }
+    }, 350);
+    return () => clearTimeout(timer);
+  }, [filters, page]);
+
+  const hasFilters = filters.keyword || filters.location || filters.jobType;
 
   return (
-    <div className="max-w-6xl mx-auto px-4 py-8">
-      <div className="mb-8">
-        <h1 className="text-2xl font-bold text-gray-800">Find your next opportunity</h1>
-        <p className="text-gray-500 text-sm mt-1">Browse open roles from verified recruiters</p>
+    <div className="page py-10">
+      <h1 className="text-3xl font-extrabold sm:text-4xl">Browse jobs</h1>
+      <p className="mt-1 text-ink-500">{loading ? 'Searching…' : `${total} ${total === 1 ? 'job' : 'jobs'} found`}</p>
+
+      <div className="mt-6 grid gap-2 rounded-2xl border border-ink-200 bg-white p-2 md:grid-cols-[1fr_14rem]">
+        <label className="flex items-center gap-2 px-3">
+          <Search className="h-5 w-5 text-ink-400" />
+          <span className="sr-only">Search by title, company or skill</span>
+          <input
+            value={filters.keyword}
+            onChange={(e) => update({ keyword: e.target.value })}
+            placeholder="Search by title, company or skill"
+            className="w-full bg-transparent py-3 outline-none placeholder:text-ink-400"
+          />
+        </label>
+        <label className="flex items-center gap-2 border-t border-ink-100 px-3 md:border-l md:border-t-0">
+          <MapPin className="h-5 w-5 text-ink-400" />
+          <span className="sr-only">Location</span>
+          <input
+            value={filters.location}
+            onChange={(e) => update({ location: e.target.value })}
+            placeholder="Location"
+            className="w-full bg-transparent py-3 outline-none placeholder:text-ink-400"
+          />
+        </label>
       </div>
 
-      <form onSubmit={handleSearch} className="flex flex-wrap gap-3 mb-8">
-        <input
-          type="text"
-          placeholder="Search by title, company, or skill"
-          value={filters.keyword}
-          onChange={(e) => setFilters({ ...filters, keyword: e.target.value })}
-          className="flex-1 min-w-[200px] border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-        />
-        <input
-          type="text"
-          placeholder="Location"
-          value={filters.location}
-          onChange={(e) => setFilters({ ...filters, location: e.target.value })}
-          className="w-40 border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-        />
-        <select
-          value={filters.jobType}
-          onChange={(e) => setFilters({ ...filters, jobType: e.target.value })}
-          className="border border-gray-300 rounded-lg px-3 py-2 text-sm focus:outline-none focus:ring-2 focus:ring-primary-500"
-        >
-          <option value="">All Types</option>
-          <option value="Full-time">Full-time</option>
-          <option value="Part-time">Part-time</option>
-          <option value="Internship">Internship</option>
-          <option value="Contract">Contract</option>
-          <option value="Remote">Remote</option>
-        </select>
-        <button
-          type="submit"
-          className="bg-primary-600 text-white px-5 py-2 rounded-lg text-sm font-medium hover:bg-primary-700"
-        >
-          Search
-        </button>
-      </form>
-
-      {loading ? (
-        <p className="text-gray-500 text-sm">Loading jobs...</p>
-      ) : jobs.length === 0 ? (
-        <p className="text-gray-500 text-sm">No jobs found. Try a different search.</p>
-      ) : (
-        <div className="grid md:grid-cols-2 gap-4">
-          {jobs.map((job) => (
-            <JobCard key={job._id} job={job} />
-          ))}
-        </div>
-      )}
-
-      {pages > 1 && (
-        <div className="flex justify-center gap-2 mt-8">
-          {Array.from({ length: pages }, (_, i) => i + 1).map((p) => (
+      <div className="mt-4 flex flex-wrap items-center gap-2">
+        {types.map((t) => {
+          const active = filters.jobType === t;
+          return (
             <button
-              key={p}
-              onClick={() => setPage(p)}
-              className={`w-9 h-9 rounded-lg text-sm ${
-                p === page ? 'bg-primary-600 text-white' : 'bg-white border border-gray-300 text-gray-600'
+              key={t}
+              onClick={() => update({ jobType: active ? '' : t })}
+              aria-pressed={active}
+              className={`rounded-full border px-4 py-1.5 text-sm font-semibold transition-colors ${
+                active ? 'border-brand-500 bg-brand-500 text-white' : 'border-ink-200 bg-white text-ink-600 hover:border-ink-400'
               }`}
             >
-              {p}
+              {t}
             </button>
-          ))}
+          );
+        })}
+        {hasFilters && (
+          <button onClick={() => update({ keyword: '', location: '', jobType: '' })} className="ml-1 text-sm font-semibold text-brand-600 hover:text-brand-700">
+            Clear filters
+          </button>
+        )}
+      </div>
+
+      <div className="mt-6 space-y-4">
+        {loading ? (
+          [...Array(4)].map((_, i) => <JobCardSkeleton key={i} />)
+        ) : jobs.length === 0 ? (
+          <EmptyState
+            icon={SearchX}
+            title="No jobs match your search"
+            text="Try a shorter keyword, a different location, or clear the filters."
+          />
+        ) : (
+          jobs.map((job) => <JobCard key={job._id} job={job} />)
+        )}
+      </div>
+
+      {pages > 1 && !loading && (
+        <div className="mt-8 flex items-center justify-center gap-2">
+          <button className="btn-outline px-3" disabled={page === 1} onClick={() => setPage(page - 1)} aria-label="Previous page">
+            <ChevronLeft className="h-4 w-4" />
+          </button>
+          <span className="px-3 text-sm font-semibold text-ink-600">Page {page} of {pages}</span>
+          <button className="btn-outline px-3" disabled={page === pages} onClick={() => setPage(page + 1)} aria-label="Next page">
+            <ChevronRight className="h-4 w-4" />
+          </button>
         </div>
       )}
     </div>

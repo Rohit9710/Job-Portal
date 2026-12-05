@@ -1,189 +1,125 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useState } from 'react';
+import { Check } from 'lucide-react';
 import api from '../api/axios';
 import { useAuth } from '../context/AuthContext';
+import { useToast } from '../context/ToastContext';
+import CompanyAvatar from '../components/CompanyAvatar';
+import { Skeleton } from '../components/Skeleton';
+import { splitList } from '../utils/format';
+
+const Field = ({ id, label, children }) => (
+  <div>
+    <label htmlFor={id} className="label">{label}</label>
+    {children}
+  </div>
+);
 
 const Profile = () => {
   const { user } = useAuth();
-  const [formData, setFormData] = useState(null);
-  const [loading, setLoading] = useState(true);
+  const toast = useToast();
+  const [form, setForm] = useState(null);
   const [saving, setSaving] = useState(false);
-  const [message, setMessage] = useState('');
+  const seeker = user.role === 'jobseeker';
 
   useEffect(() => {
-    const fetchProfile = async () => {
-      try {
-        const { data } = await api.get('/profile');
-        setFormData({
-          ...data,
-          skills: data.skills?.join(', ') || '',
-        });
-      } catch (err) {
-        console.error(err);
-      } finally {
-        setLoading(false);
-      }
-    };
-    fetchProfile();
+    api.get('/profile').then(({ data }) => setForm({ ...data, skills: data.skills?.join(', ') || '' })).catch(() => toast.error('Could not load your profile.'));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
-  const handleChange = (e) => {
-    setFormData({ ...formData, [e.target.name]: e.target.value });
-  };
+  const change = (e) => setForm({ ...form, [e.target.name]: e.target.value });
 
-  const handleSubmit = async (e) => {
+  const submit = async (e) => {
     e.preventDefault();
     setSaving(true);
-    setMessage('');
     try {
-      const payload = {
-        ...formData,
-        skills: formData.skills
-          ? formData.skills.split(',').map((s) => s.trim()).filter(Boolean)
-          : [],
-      };
-      await api.put('/profile', payload);
-      setMessage('Profile updated successfully!');
+      await api.put('/profile', { ...form, skills: splitList(form.skills) });
+      toast.success('Profile saved.');
     } catch (err) {
-      setMessage(err.response?.data?.message || 'Failed to update profile.');
+      toast.error(err.response?.data?.message || 'Could not save your profile.');
     } finally {
       setSaving(false);
     }
   };
 
-  if (loading || !formData) return <p className="text-center mt-16 text-gray-500">Loading profile...</p>;
+  if (!form) return <div className="page max-w-3xl py-10"><Skeleton className="h-96 w-full rounded-2xl" /></div>;
+
+  const checklist = seeker
+    ? [['Name', form.name], ['Phone', form.phone], ['Location', form.location], ['Bio', form.bio], ['Skills', form.skills], ['Experience', form.experience], ['Education', form.education], ['Resume link', form.resumeUrl]]
+    : [['Name', form.name], ['Phone', form.phone], ['Location', form.location], ['Bio', form.bio], ['Company name', form.companyName], ['Company description', form.companyDescription]];
+  const done = checklist.filter(([, v]) => v && String(v).trim()).length;
+  const percent = Math.round((done / checklist.length) * 100);
 
   return (
-    <div className="max-w-2xl mx-auto px-4 py-8">
-      <h1 className="text-2xl font-bold text-gray-800 mb-6">My Profile</h1>
+    <div className="page py-10">
+      <div className="grid gap-8 lg:grid-cols-[1fr_20rem]">
+        <form onSubmit={submit} className="panel space-y-5 p-6 sm:p-8">
+          <h1 className="text-3xl font-extrabold">Your profile</h1>
 
-      {message && (
-        <div className="bg-primary-50 text-primary-700 text-sm p-3 rounded-lg mb-4">{message}</div>
-      )}
-
-      <form onSubmit={handleSubmit} className="bg-white border border-gray-200 rounded-xl p-6 space-y-4">
-        <div>
-          <label className="text-sm font-medium text-gray-700">Full Name</label>
-          <input
-            type="text"
-            name="name"
-            value={formData.name || ''}
-            onChange={handleChange}
-            className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-          />
-        </div>
-
-        <div className="grid grid-cols-2 gap-4">
-          <div>
-            <label className="text-sm font-medium text-gray-700">Phone</label>
-            <input
-              type="text"
-              name="phone"
-              value={formData.phone || ''}
-              onChange={handleChange}
-              className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-            />
+          <Field id="name" label="Full name"><input id="name" name="name" value={form.name || ''} onChange={change} className="field" /></Field>
+          <div className="grid gap-5 sm:grid-cols-2">
+            <Field id="phone" label="Phone"><input id="phone" name="phone" value={form.phone || ''} onChange={change} className="field" /></Field>
+            <Field id="location" label="Location"><input id="location" name="location" value={form.location || ''} onChange={change} className="field" /></Field>
           </div>
-          <div>
-            <label className="text-sm font-medium text-gray-700">Location</label>
-            <input
-              type="text"
-              name="location"
-              value={formData.location || ''}
-              onChange={handleChange}
-              className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-            />
+          <Field id="bio" label="Bio"><textarea id="bio" name="bio" rows={3} value={form.bio || ''} onChange={change} className="field resize-y" /></Field>
+
+          {seeker ? (
+            <>
+              <Field id="skills" label="Skills (separate with commas)">
+                <input id="skills" name="skills" value={form.skills || ''} onChange={change} placeholder="React, Node.js, MongoDB" className="field" />
+              </Field>
+              {splitList(form.skills).length > 0 && (
+                <div className="-mt-2 flex flex-wrap gap-1.5">{splitList(form.skills).map((s) => <span key={s} className="chip">{s}</span>)}</div>
+              )}
+              <Field id="experience" label="Experience"><input id="experience" name="experience" value={form.experience || ''} onChange={change} placeholder="e.g. Intern at a startup, 6 months" className="field" /></Field>
+              <Field id="education" label="Education"><input id="education" name="education" value={form.education || ''} onChange={change} className="field" /></Field>
+              <Field id="resumeUrl" label="Resume link"><input id="resumeUrl" name="resumeUrl" value={form.resumeUrl || ''} onChange={change} placeholder="Link to your resume (Google Drive, etc.)" className="field" /></Field>
+            </>
+          ) : (
+            <>
+              <Field id="companyName" label="Company name"><input id="companyName" name="companyName" value={form.companyName || ''} onChange={change} className="field" /></Field>
+              <Field id="companyDescription" label="Company description"><textarea id="companyDescription" name="companyDescription" rows={3} value={form.companyDescription || ''} onChange={change} className="field resize-y" /></Field>
+            </>
+          )}
+
+          <button type="submit" disabled={saving} className="btn-primary w-full py-3">{saving ? 'Saving…' : 'Save changes'}</button>
+        </form>
+
+        <aside className="lg:sticky lg:top-24 lg:self-start">
+          <div className="panel p-6">
+            <div className="flex items-center gap-3">
+              <CompanyAvatar name={form.name || 'U'} />
+              <div className="min-w-0">
+                <p className="truncate font-bold">{form.name}</p>
+                <p className="text-sm text-ink-500">{seeker ? 'Job seeker' : 'Recruiter'}</p>
+              </div>
+            </div>
+
+            <div className="mt-6">
+              <div className="flex items-baseline justify-between">
+                <p className="text-sm font-semibold">Profile complete</p>
+                <p className="font-display text-xl font-extrabold">{percent}%</p>
+              </div>
+              <div className="mt-2 h-2 overflow-hidden rounded-full bg-ink-100" role="progressbar" aria-valuenow={percent} aria-valuemin={0} aria-valuemax={100}>
+                <div className="h-full rounded-full bg-mint-500 transition-all duration-500" style={{ width: `${percent}%` }} />
+              </div>
+            </div>
+
+            <ul className="mt-5 space-y-2 text-sm">
+              {checklist.map(([label, value]) => {
+                const ok = value && String(value).trim();
+                return (
+                  <li key={label} className={`flex items-center gap-2 ${ok ? 'text-ink' : 'text-ink-400'}`}>
+                    <span className={`flex h-5 w-5 items-center justify-center rounded-full ${ok ? 'bg-mint-500 text-white' : 'border border-ink-200'}`}>
+                      {ok && <Check className="h-3.5 w-3.5" />}
+                    </span>
+                    {label}
+                  </li>
+                );
+              })}
+            </ul>
           </div>
-        </div>
-
-        <div>
-          <label className="text-sm font-medium text-gray-700">Bio</label>
-          <textarea
-            name="bio"
-            rows={3}
-            value={formData.bio || ''}
-            onChange={handleChange}
-            className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-          />
-        </div>
-
-        {user.role === 'jobseeker' ? (
-          <>
-            <div>
-              <label className="text-sm font-medium text-gray-700">Skills (comma separated)</label>
-              <input
-                type="text"
-                name="skills"
-                value={formData.skills || ''}
-                onChange={handleChange}
-                className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-gray-700">Experience</label>
-              <input
-                type="text"
-                name="experience"
-                placeholder="e.g. 2 years as Frontend Developer"
-                value={formData.experience || ''}
-                onChange={handleChange}
-                className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-gray-700">Education</label>
-              <input
-                type="text"
-                name="education"
-                value={formData.education || ''}
-                onChange={handleChange}
-                className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-gray-700">Resume URL</label>
-              <input
-                type="text"
-                name="resumeUrl"
-                placeholder="Link to your resume"
-                value={formData.resumeUrl || ''}
-                onChange={handleChange}
-                className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-          </>
-        ) : (
-          <>
-            <div>
-              <label className="text-sm font-medium text-gray-700">Company Name</label>
-              <input
-                type="text"
-                name="companyName"
-                value={formData.companyName || ''}
-                onChange={handleChange}
-                className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-            <div>
-              <label className="text-sm font-medium text-gray-700">Company Description</label>
-              <textarea
-                name="companyDescription"
-                rows={3}
-                value={formData.companyDescription || ''}
-                onChange={handleChange}
-                className="w-full mt-1 border border-gray-300 rounded-lg px-3 py-2 text-sm"
-              />
-            </div>
-          </>
-        )}
-
-        <button
-          type="submit"
-          disabled={saving}
-          className="w-full bg-primary-600 text-white py-2.5 rounded-lg font-medium hover:bg-primary-700 disabled:opacity-60"
-        >
-          {saving ? 'Saving...' : 'Save Changes'}
-        </button>
-      </form>
+        </aside>
+      </div>
     </div>
   );
 };
